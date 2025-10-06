@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>GST Forecast 3D India Map</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #111; font-family: sans-serif; }
+    #main { width: 100vw; height: 100vh; }
+    .controls {
+      position: fixed;
+      top: 10px; left: 10px;
+      background: rgba(0, 0, 0, 0.7);
+      color: #fff; padding: 10px;
+      border-radius: 8px; z-index: 10;
+    }
+    .controls select, .controls button {
+      padding: 6px 10px;
+      margin-top: 4px;
+      background: #1e1e1e;
+      color: white;
+      border: 1px solid #444;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="controls">
+    <label>State:</label>
+    <select id="stateSelect"></select><br>
+    <label>Months:</label>
+    <select id="monthsSelect">
+      <option value="1">1</option>
+      <option value="2">2</option>
+      <option value="3">3</option>
+      <option value="4">4</option>
+      <option value="5">5</option>
+      <option value="6" selected>6</option>
+      <option value="7">7</option>
+      <option value="8">8</option>
+      <option value="9">9</option>
+      <option value="10">10</option>
+      <option value="11">11</option>
+      <option value="12">12</option>
+    </select><br>
+    <button onclick="runForecast()">Forecast</button>
+  </div>
+
+  <div id="main"></div>
+
+  <!-- ECharts + GL + India Map -->
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.0.9/dist/echarts-gl.min.js"></script>
+  <script src="https://fastly.jsdelivr.net/npm/echarts@5.4.3/map/js/region/india.js"></script>
+
+  <script>
+    const chart = echarts.init(document.getElementById('main'));
+
+    const states = [
+      "ANDHRA PRADESH", "ARUNACHAL PRADESH", "ASSAM", "BIHAR", "CHANDIGARH",
+      "CHHATTISGARH", "DELHI", "GOA", "GUJARAT", "HARYANA",
+      "HIMACHAL PRADESH", "JAMMU AND KASHMIR", "JHARKHAND", "KARNATAKA",
+      "KERALA", "LADAKH", "MADHYA PRADESH", "MAHARASHTRA", "MANIPUR",
+      "MEGHALAYA", "MIZORAM", "NAGALAND", "ODISHA", "PUNJAB", "RAJASTHAN",
+      "SIKKIM", "TAMIL NADU", "TELANGANA", "TRIPURA", "UTTAR PRADESH",
+      "UTTARAKHAND", "WEST BENGAL"
+    ];
+
+    const centroids = {
+      "KERALA": [76.3, 10.5], "TAMIL NADU": [78.5, 11.5], "KARNATAKA": [75.5, 14],
+      "DELHI": [77.1, 28.6], "MAHARASHTRA": [75.5, 19], "GUJARAT": [70.5, 22.5],
+      "UTTAR PRADESH": [80.5, 26.5], "BIHAR": [85.5, 25.5], "WEST BENGAL": [87.5, 24.5],
+      "ASSAM": [92, 26.5], "RAJASTHAN": [74.5, 27], "MADHYA PRADESH": [78.5, 23.5],
+      "ODISHA": [85, 20.5], "CHHATTISGARH": [82.5, 21], "PUNJAB": [75.5, 31.5],
+      "HARYANA": [76.5, 29.5], "TELANGANA": [79.5, 17.5], "ANDHRA PRADESH": [81.5, 16],
+      "JAMMU AND KASHMIR": [75.5, 34], "HIMACHAL PRADESH": [77.5, 31.5],
+      "ARUNACHAL PRADESH": [94.5, 28.5], "MEGHALAYA": [91.5, 25.5], "MANIPUR": [93.5, 24.8],
+      "MIZORAM": [92.5, 23.3], "NAGALAND": [94.3, 26.3], "SIKKIM": [88.5, 27.3],
+      "TRIPURA": [91.8, 23.9], "GOA": [74.1, 15.4], "LADAKH": [77.5, 34.5],
+      "JHARKHAND": [85.3, 23.6], "CHANDIGARH": [76.8, 30.7], "UTTARAKHAND": [79.1, 30.1]
+    };
+
+    const stateSelect = document.getElementById("stateSelect");
+    states.forEach(state => {
+      const opt = document.createElement("option");
+      opt.value = state;
+      opt.textContent = state;
+      stateSelect.appendChild(opt);
+    });
+
+    chart.setOption({
+      geo3D: {
+        map: 'india',
+        shading: 'color',
+        environment: '#111',
+        regionHeight: 1,
+        light: {
+          main: { intensity: 1.2 },
+          ambient: { intensity: 0.3 }
+        },
+        viewControl: {
+          projection: 'perspective',
+          autoRotate: false,
+          distance: 100
+        },
+        itemStyle: {
+          borderColor: '#aaa',
+          borderWidth: 0.5,
+          areaColor: '#2a2a2a'
+        },
+        label: { show: false }
+      }
+    });
+
+    function runForecast() {
+      const state = stateSelect.value;
+      const months = document.getElementById("monthsSelect").value;
+
+      if (!centroids[state]) {
+        alert("Coordinates not found for state: " + state);
+        return;
+      }
+
+      fetch(`http://localhost:8000/forecast?state=${encodeURIComponent(state)}&months=${months}`)
+        .then(res => res.json())
+        .then(data => {
+          const [lon, lat] = centroids[state];
+          const bars = data.map((d, i) => ({
+            name: `${d.month} ${d.year}`,
+            value: [lon, lat, d.gst || 0],
+            label: { show: true, formatter: `${d.month} ${d.year}` }
+          }));
+
+          chart.setOption({
+            tooltip: {
+              formatter: p => `${p.name}<br>GST: ₹${p.value[2].toFixed(2)} Cr`
+            },
+            visualMap: {
+              max: Math.max(...bars.map(b => b.value[2])),
+              calculable: true,
+              inRange: { color: ['#3fc6f5', '#0fffb7', '#fffa70'] },
+              textStyle: { color: '#fff' }
+            },
+            series: [{
+              type: 'bar3D',
+              coordinateSystem: 'geo3D',
+              data: bars,
+              barSize: 6,
+              shading: 'lambert',
+              label: {
+                show: true,
+                textStyle: { color: '#fff', fontSize: 12 }
+              },
+              itemStyle: { color: '#7cfad6' }
+            }]
+          });
+        })
+        .catch(err => {
+          console.error("Forecast fetch failed:", err);
+          alert("Could not fetch forecast data.");
+        });
+    }
+  </script>
+</body>
+</html>
